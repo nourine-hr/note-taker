@@ -36,24 +36,35 @@ select{font:inherit;font-size:15px;height:40px;border:1px solid var(--dot);borde
 .tools button[aria-pressed="true"]{background:var(--c);border-color:var(--ink)}
 .tools *,.bar,.bar *{touch-action:none;-webkit-user-select:none;user-select:none}
 .tools button,.bar button,select{font-size:16px}
+.tools button[data-color]{border-radius:50%}
+input[type=color]{-webkit-appearance:none;appearance:none;width:40px;height:40px;padding:4px;border:2px dashed var(--blue);border-radius:50%;background:var(--panel);cursor:pointer}
+input[type=color]::-webkit-color-swatch-wrapper{padding:0}
+input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
+input[type=color]::-moz-color-swatch{border:0;border-radius:50%}
+#bg{border-radius:8px;border-style:solid;border-width:1px}
+#bg::-webkit-color-swatch{border-radius:4px}
+#alphabox{display:flex;align-items:center;gap:6px;font-size:14px;background:var(--panel);padding:0 8px;border-radius:8px}
+#alphabox[hidden]{display:none}
 </style>
 </head>
 <body>
 <main id="board"><div id="world"><svg id="ink"></svg></div><div id="hint">Tap to type, or write with Apple Pencil. Drag to move around.</div></main>
 <div class="tools">
 <select id="paper" aria-label="Paper style"><option value="dots">Dotted</option><option value="blank">Blank</option><option value="grid">Grid</option><option value="lines">Lined</option></select>
-<input type="color" id="bg" value="#eef2f6" aria-label="Background colour" title="Background colour" style="width:48px;height:40px">
+<input type="color" id="bg" value="#eef2f6" aria-label="Background colour" title="Background colour">
 <select id="bgreset" aria-label="Background presets"><option value="none">Background</option><option value="">Default</option><option value="#ffffff">White</option><option value="#fbf3da">Cream</option><option value="#fde4ec">Pink</option><option value="#dff3e6">Mint</option><option value="#111111">Black</option></select>
-<select id="size" aria-label="Pen thickness"><option value="1.2">Fine</option><option value="2.5" selected>Medium</option><option value="6">Thick</option><option value="18">Highlighter</option></select>
+<select id="size" aria-label="Pen thickness"><option value="1.2">Fine</option><option value="2.5" selected>Medium</option><option value="6">Thick</option><option value="12">Extra thick</option><option value="18">Highlighter</option></select>
+<label id="alphabox" hidden>Opacity <input type="range" id="alpha" min="0.1" max="0.8" step="0.05" value="0.35" style="width:90px;touch-action:auto"></label>
 <button data-color="" style="--c:var(--ink)" aria-label="Default ink" aria-pressed="true"></button>
 <button data-color="#e0393e" style="--c:#e0393e" aria-label="Red" aria-pressed="false"></button>
 <button data-color="#2f6fed" style="--c:#2f6fed" aria-label="Blue" aria-pressed="false"></button>
 <button data-color="#1f9d57" style="--c:#1f9d57" aria-label="Green" aria-pressed="false"></button>
 <button data-color="#f2a900" style="--c:#f2a900" aria-label="Yellow" aria-pressed="false"></button>
-<input type="color" id="pen" value="#8a3ffc" aria-label="Custom pen colour" title="Custom pen colour" style="width:48px;height:40px">
+<input type="color" id="pen" value="#8a3ffc" aria-label="Custom pen colour" title="Custom pen colour">
 </div>
 <div class="bar">
 <button id="undo">Undo drawing</button>
+<button data-mode="" aria-pressed="true">Move</button>
 <button data-mode="box" aria-pressed="false">Text box</button>
 <button data-mode="draw" aria-pressed="false">Draw</button>
 <button data-mode="erase" aria-pressed="false">Eraser</button>
@@ -95,7 +106,7 @@ function draw(){
 }
 function addStroke(s){
   const p=document.createElementNS('http://www.w3.org/2000/svg','path');
-  s.el=p;p.style.stroke=s.c||'var(--ink)';p.style.strokeWidth=s.w||2.5;if(s.w>=18)p.style.opacity=.35;shape(s);ink.appendChild(p);
+  s.el=p;p.style.stroke=s.c||'var(--ink)';p.style.strokeWidth=s.w||2.5;if(s.w>=18)p.style.opacity=s.o||.35;shape(s);ink.appendChild(p);
 }
 function shape(s){s.el.setAttribute('d','M'+s.p[0]+'l.1 0'+s.p.map(q=>'L'+q).join(''))}
 function at(e){const r=board.getBoundingClientRect();return[Math.round((e.clientX-r.left-view.x)/view.z*10)/10,Math.round((e.clientY-r.top-view.y)/view.z*10)/10]}
@@ -142,6 +153,12 @@ function zoom(f,cx,cy){
 }
 const pts=new Map();let moved=0,wasEditing=false;
 board.onpointerdown=e=>{
+  if(e.isPrimary){if(e.pointerType!=='pen')pts.clear();if(live&&live.type===e.pointerType)live=null}
+  if(live&&live.type==='touch'&&e.pointerType==='touch'){
+    if(live.s&&live.s.p.length<12){live.s.el.remove();strokes=strokes.filter(s=>s!==live.s);past.pop()}
+    pts.set(live.id,live.last);live=null;moved=99;
+    board.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY});return;
+  }
   if(e.button>1||live)return;
   const pen=e.pointerType==='pen';
   const inking=mode==='draw'||mode==='erase'||(pen&&mode!=='box');
@@ -149,8 +166,8 @@ board.onpointerdown=e=>{
   e.preventDefault();
   if(inking){
     pts.clear();document.activeElement.blur();board.setPointerCapture(e.pointerId);
-    live={id:e.pointerId,s:null};past.push(strokes.slice());if(past.length>50)past.shift();
-    if(mode==='erase')erase(e);else{live.s={p:[at(e)],c:color,w:+size.value};strokes.push(live.s);addStroke(live.s);draw()}
+    live={id:e.pointerId,s:null,type:e.pointerType,last:{x:e.clientX,y:e.clientY}};past.push(strokes.slice());if(past.length>50)past.shift();
+    if(mode==='erase')erase(e);else{live.s={p:[at(e)],c:color,w:+size.value,o:+document.getElementById('alpha').value};strokes.push(live.s);addStroke(live.s);draw()}
     return;
   }
   if(!pts.size){moved=0;wasEditing=document.activeElement.classList.contains('text');document.activeElement.blur()}
@@ -159,6 +176,7 @@ board.onpointerdown=e=>{
 board.onpointermove=e=>{
   if(live){
     if(e.pointerId!==live.id)return;
+    live.last={x:e.clientX,y:e.clientY};
     if(live.s){live.s.p.push(at(e));shape(live.s)}else erase(e);
     return;
   }
@@ -196,6 +214,12 @@ document.getElementById('out').onclick=()=>zoom(.8,innerWidth/2,innerHeight/2);
 document.getElementById('home').onclick=()=>{view={x:0,y:0,z:1};draw();save()};
 const pen=document.getElementById('pen');
 pen.onclick=pen.oninput=()=>{color=pen.value;document.querySelectorAll('[data-color]').forEach(o=>o.setAttribute('aria-pressed',false))};
+size.onchange=()=>{document.getElementById('alphabox').hidden=size.value!=='18'};size.onchange();
+document.addEventListener('keydown',e=>{
+  const m={ArrowLeft:[80,0],ArrowRight:[-80,0],ArrowUp:[0,80],ArrowDown:[0,-80]}[e.key];
+  if(!m||e.target!==document.body)return;
+  e.preventDefault();view.x+=m[0];view.y+=m[1];draw();save();
+});
 notes.forEach(addEl);strokes.forEach(addStroke);draw();
 ['gesturestart','gesturechange'].forEach(t=>document.addEventListener(t,e=>e.preventDefault(),{passive:false}));
 document.addEventListener('wheel',e=>{if(e.ctrlKey||e.metaKey)e.preventDefault()},{passive:false});
