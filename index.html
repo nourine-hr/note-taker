@@ -34,6 +34,8 @@ button:focus-visible{outline:2px solid var(--blue)}
 select{font:inherit;font-size:15px;height:40px;border:1px solid var(--dot);border-radius:8px;background:var(--panel);color:var(--ink)}
 .tools button{background:var(--c);width:40px;border:3px solid var(--panel)}
 .tools button[aria-pressed="true"]{background:var(--c);border-color:var(--ink)}
+.tools *,.bar,.bar *{touch-action:none;-webkit-user-select:none;user-select:none}
+.tools button,.bar button,select{font-size:16px}
 </style>
 </head>
 <body>
@@ -48,6 +50,7 @@ select{font:inherit;font-size:15px;height:40px;border:1px solid var(--dot);borde
 <button data-color="#2f6fed" style="--c:#2f6fed" aria-label="Blue" aria-pressed="false"></button>
 <button data-color="#1f9d57" style="--c:#1f9d57" aria-label="Green" aria-pressed="false"></button>
 <button data-color="#f2a900" style="--c:#f2a900" aria-label="Yellow" aria-pressed="false"></button>
+<input type="color" id="pen" value="#8a3ffc" aria-label="Custom pen colour" title="Custom pen colour" style="width:48px;height:40px">
 </div>
 <div class="bar">
 <button id="undo">Undo drawing</button>
@@ -191,7 +194,11 @@ board.addEventListener('wheel',e=>{
 document.getElementById('in').onclick=()=>zoom(1.25,innerWidth/2,innerHeight/2);
 document.getElementById('out').onclick=()=>zoom(.8,innerWidth/2,innerHeight/2);
 document.getElementById('home').onclick=()=>{view={x:0,y:0,z:1};draw();save()};
+const pen=document.getElementById('pen');
+pen.onclick=pen.oninput=()=>{color=pen.value;document.querySelectorAll('[data-color]').forEach(o=>o.setAttribute('aria-pressed',false))};
 notes.forEach(addEl);strokes.forEach(addStroke);draw();
+['gesturestart','gesturechange'].forEach(t=>document.addEventListener(t,e=>e.preventDefault(),{passive:false}));
+document.addEventListener('wheel',e=>{if(e.ctrlKey||e.metaKey)e.preventDefault()},{passive:false});
 </script>
 </body>
 </html>
