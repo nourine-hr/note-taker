@@ -50,10 +50,12 @@ input[type=color]::-moz-color-swatch{border:0;border-radius:50%}
 dialog{font:inherit;background:var(--panel);color:var(--ink);border:1px solid var(--dot);border-radius:12px;max-width:min(320px,90vw)}
 dialog::backdrop{background:rgba(0,0,0,.45)}
 dialog button{padding:0 14px}
+#selbox{position:absolute;border:1.5px dashed var(--blue);pointer-events:none}
+#selbox[hidden]{display:none}
 </style>
 </head>
 <body>
-<main id="board"><div id="world"><svg id="ink"></svg></div><div id="hint">Tap to type, or write with Apple Pencil. Drag to move around.</div></main>
+<main id="board"><div id="world"><svg id="ink"></svg><div id="selbox" hidden></div></div><div id="hint">Tap to type, or write with Apple Pencil. Drag to move around.</div></main>
 <div class="tools">
 <select id="paper" aria-label="Paper style"><option value="dots">Dotted</option><option value="blank">Blank</option><option value="grid">Grid</option><option value="lines">Lined</option></select>
 <input type="color" id="bg" value="#eef2f6" aria-label="Background colour" title="Background colour">
@@ -72,6 +74,7 @@ dialog button{padding:0 14px}
 <button id="clear">Delete all drawings</button>
 <button id="undo">Undo drawing</button>
 <button data-mode="" aria-pressed="true">Move</button>
+<button data-mode="select" aria-pressed="false">Select</button>
 <button data-mode="box" aria-pressed="false">Text box</button>
 <button data-mode="draw" aria-pressed="false">Draw</button>
 <button data-mode="erase" aria-pressed="false">Eraser</button>
@@ -99,7 +102,7 @@ try{const c=localStorage.getItem('endless-bg');if(c)setBg(c)}catch(e){}
 try{paper.value=localStorage.getItem('endless-paper')||'dots'}catch(e){}
 paper.onchange=()=>{try{localStorage.setItem('endless-paper',paper.value)}catch(e){}draw()};
 document.querySelectorAll('[data-color]').forEach(b=>b.onclick=()=>{color=b.dataset.color;document.querySelectorAll('[data-color]').forEach(o=>o.setAttribute('aria-pressed',o===b))});
-document.getElementById('undo').onclick=()=>{if(live||!past.length)return;strokes=past.pop();ink.textContent='';strokes.forEach(addStroke);save();draw()};
+document.getElementById('undo').onclick=()=>{if(live||!past.length)return;unsel();strokes=past.pop();ink.textContent='';strokes.forEach(addStroke);save();draw()};
 try{const s=JSON.parse(localStorage.getItem('endless-notes'));if(s){view=s.view;notes=s.notes;strokes=s.strokes||[]}}catch(e){}
 function save(){try{localStorage.setItem('endless-notes',JSON.stringify({view,notes,strokes},(k,v)=>k==='el'?undefined:v))}catch(e){}}
 function draw(){
@@ -122,7 +125,7 @@ function erase(e){
   strokes=strokes.filter(s=>{const hit=s.p.some((a,i)=>{const b=s.p[i+1]||a,vx=b[0]-a[0],vy=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*vx+(y-a[1])*vy)/(vx*vx+vy*vy||1)));return Math.hypot(x-a[0]-t*vx,y-a[1]-t*vy)<d});if(hit)s.el.remove();return!hit});
 }
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{
-  mode=mode===b.dataset.mode?'':b.dataset.mode;
+  mode=mode===b.dataset.mode?'':b.dataset.mode;unsel();
   document.querySelectorAll('[data-mode]').forEach(o=>o.setAttribute('aria-pressed',o.dataset.mode===mode));
 });
 function addEl(n){
@@ -168,13 +171,13 @@ board.onpointerdown=e=>{
   }
   if(e.button>1||live)return;
   const pen=e.pointerType==='pen';
-  const inking=mode==='draw'||mode==='erase'||(pen&&mode!=='box');
+  const inking=mode==='draw'||mode==='erase'||mode==='select'||(pen&&mode!=='box');
   if(!inking&&e.target.closest('.note'))return;
   e.preventDefault();
   if(inking){
     pts.clear();document.activeElement.blur();board.setPointerCapture(e.pointerId);
     live={id:e.pointerId,s:null,type:e.pointerType,last:{x:e.clientX,y:e.clientY}};past.push(strokes.slice());if(past.length>50)past.shift();
-    if(mode==='erase')erase(e);else{live.s={p:[at(e)],c:color,w:+size.value,o:+document.getElementById('alpha').value};strokes.push(live.s);addStroke(live.s);draw()}
+    if(mode==='erase'){unsel();erase(e)}else if(mode==='select')selStart(e);else{live.s={p:[at(e)],c:color,w:+size.value,o:+document.getElementById('alpha').value};strokes.push(live.s);addStroke(live.s);draw()}
     return;
   }
   if(!pts.size){moved=0;wasEditing=document.activeElement.classList.contains('text');document.activeElement.blur()}
@@ -184,7 +187,7 @@ board.onpointermove=e=>{
   if(live){
     if(e.pointerId!==live.id)return;
     live.last={x:e.clientX,y:e.clientY};
-    if(live.s){live.s.p.push(at(e));shape(live.s)}else erase(e);
+    if(live.s){live.s.p.push(at(e));shape(live.s)}else if(mode==='select')selMove(e);else erase(e);
     return;
   }
   const p=pts.get(e.pointerId);if(!p)return;
@@ -198,7 +201,7 @@ board.onpointermove=e=>{
   p.x=e.clientX;p.y=e.clientY;draw();
 };
 board.onpointerup=e=>{
-  if(live){if(e.pointerId===live.id){if(!live.s&&past.at(-1).length===strokes.length)past.pop();live=null;save();draw()}return}
+  if(live){if(e.pointerId===live.id){if(!live.s&&!live.moved&&past.at(-1).length===strokes.length)past.pop();if(mode==='select'){if(sel.length)frame(bounds(sel),8);else unsel()}live=null;save();draw()}return}
   if(!pts.delete(e.pointerId)||pts.size)return;
   if(moved<6&&(!wasEditing||mode==='box')){
     const r=board.getBoundingClientRect();
@@ -228,8 +231,34 @@ document.addEventListener('keydown',e=>{
   e.preventDefault();view.x+=m[0];view.y+=m[1];draw();save();
 });
 const ask=document.getElementById('ask');
+const selbox=document.getElementById('selbox');let sel=[];
+function unsel(){sel=[];selbox.hidden=true}
+function bounds(list){const q=list.flatMap(s=>s.p),x=q.map(a=>a[0]),y=q.map(a=>a[1]);return[Math.min(...x),Math.min(...y),Math.max(...x),Math.max(...y)]}
+function frame([a,b,c,d],pad){selbox.hidden=false;Object.assign(selbox.style,{left:a-pad+'px',top:b-pad+'px',width:c-a+2*pad+'px',height:d-b+2*pad+'px'})}
+function selStart(e){
+  const[x,y]=at(e);
+  if(sel.length){const[a,b,c,d]=bounds(sel);if(x>a-12&&x<c+12&&y>b-12&&y<d+12){live.from=[x,y];return}}
+  unsel();live.rect=[x,y];selMove(e);
+}
+function selMove(e){
+  const[x,y]=at(e);
+  if(live.from){
+    const dx=x-live.from[0],dy=y-live.from[1];
+    if(!dx&&!dy)return;
+    if(!live.moved){
+      live.moved=true;
+      sel=sel.map(old=>{const s={p:old.p.map(q=>[...q]),c:old.c,w:old.w,o:old.o};addStroke(s);ink.replaceChild(s.el,old.el);strokes[strokes.indexOf(old)]=s;return s});
+    }
+    sel.forEach(s=>{s.p=s.p.map(q=>[q[0]+dx,q[1]+dy]);shape(s)});
+    live.from=[x,y];frame(bounds(sel),8);
+  }else{
+    const[x0,y0]=live.rect,r=[Math.min(x,x0),Math.min(y,y0),Math.max(x,x0),Math.max(y,y0)],pad=10/view.z;
+    sel=strokes.filter(s=>s.p.some(q=>q[0]>=r[0]-pad&&q[0]<=r[2]+pad&&q[1]>=r[1]-pad&&q[1]<=r[3]+pad));
+    frame(r,0);
+  }
+}
 document.getElementById('clear').onclick=()=>{if(!live&&strokes.length){ask.returnValue='';ask.showModal()}};
-ask.onclose=()=>{if(ask.returnValue!=='yes')return;past.push(strokes.slice());strokes=[];ink.textContent='';save();draw()};
+ask.onclose=()=>{if(ask.returnValue!=='yes')return;past.push(strokes.slice());strokes=[];unsel();ink.textContent='';save();draw()};
 notes.forEach(addEl);strokes.forEach(addStroke);draw();
 ['gesturestart','gesturechange'].forEach(t=>document.addEventListener(t,e=>e.preventDefault(),{passive:false}));
 document.addEventListener('wheel',e=>{if(e.ctrlKey||e.metaKey)e.preventDefault()},{passive:false});
