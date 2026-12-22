@@ -2,6 +2,8 @@
  
 A notetaking page with an infinite canvas, built as a single HTML file.
  
+**Live demo:** https://nourine-hr.github.io/note-taker/
+ 
 ## Features
 - Type anywhere, or add resizable text boxes
 - Write with Apple Pencil, or use Draw mode with a finger or mouse
@@ -11,7 +13,7 @@ A notetaking page with an infinite canvas, built as a single HTML file.
 - Pan and zoom
  
 ## How to run
-Open `index.html` in a web browser.
+Visit the live demo, or open `index.html` in a web browser.
  
 ## Controls
 - **Move:** drag the background or scroll
