@@ -45,6 +45,11 @@ input[type=color]::-moz-color-swatch{border:0;border-radius:50%}
 #bg::-webkit-color-swatch{border-radius:4px}
 #alphabox{display:flex;align-items:center;gap:6px;font-size:14px;background:var(--panel);padding:0 8px;border-radius:8px}
 #alphabox[hidden]{display:none}
+#bg,#pen{border-radius:8px;border-style:solid;border-width:1px;border-color:var(--dot)}
+#bg::-webkit-color-swatch,#pen::-webkit-color-swatch{border-radius:4px}
+dialog{font:inherit;background:var(--panel);color:var(--ink);border:1px solid var(--dot);border-radius:12px;max-width:min(320px,90vw)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog button{padding:0 14px}
 </style>
 </head>
 <body>
@@ -62,7 +67,9 @@ input[type=color]::-moz-color-swatch{border:0;border-radius:50%}
 <button data-color="#f2a900" style="--c:#f2a900" aria-label="Yellow" aria-pressed="false"></button>
 <input type="color" id="pen" value="#8a3ffc" aria-label="Custom pen colour" title="Custom pen colour">
 </div>
+<dialog id="ask"><form method="dialog"><p>Delete all drawings? Your typed notes and text boxes will stay.</p><button value="no" autofocus>Cancel</button> <button value="yes" style="color:#e0393e">Delete drawings</button></form></dialog>
 <div class="bar">
+<button id="clear">Delete all drawings</button>
 <button id="undo">Undo drawing</button>
 <button data-mode="" aria-pressed="true">Move</button>
 <button data-mode="box" aria-pressed="false">Text box</button>
@@ -220,6 +227,9 @@ document.addEventListener('keydown',e=>{
   if(!m||e.target!==document.body)return;
   e.preventDefault();view.x+=m[0];view.y+=m[1];draw();save();
 });
+const ask=document.getElementById('ask');
+document.getElementById('clear').onclick=()=>{if(!live&&strokes.length){ask.returnValue='';ask.showModal()}};
+ask.onclose=()=>{if(ask.returnValue!=='yes')return;past.push(strokes.slice());strokes=[];ink.textContent='';save();draw()};
 notes.forEach(addEl);strokes.forEach(addStroke);draw();
 ['gesturestart','gesturechange'].forEach(t=>document.addEventListener(t,e=>e.preventDefault(),{passive:false}));
 document.addEventListener('wheel',e=>{if(e.ctrlKey||e.metaKey)e.preventDefault()},{passive:false});
